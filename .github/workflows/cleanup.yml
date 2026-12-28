@@ -1,0 +1,26 @@
+name: Retire archived Windows releases
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Delete verified archived releases
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: windows-release-cleanup
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: node --test
+      - run: node cleanup.cjs ${{ (github.event_name == 'schedule' || inputs.apply) && '--apply' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}

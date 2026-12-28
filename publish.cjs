@@ -1,20 +1,8 @@
 'use strict'
 const {execFileSync} = require('node:child_process')
-const crypto = require('node:crypto')
+const {verify} = require('./retention.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-
-function verify(tag, item) {
-  const {version, sha256, size, signature} = item
-  assert.match(tag, /^v\d{1,5}\.\d{1,5}\.\d{1,5}$/)
-  assert.equal(tag, version)
-  assert.match(sha256, /^[a-f0-9]{64}$/)
-  assert.ok(Number.isSafeInteger(size) && size > 0 && size < 2 ** 31)
-  const key = crypto.createPublicKey({type:'spki', format:'der', key:Buffer.from(
-    '302a300506032b6570032100' + '6d3355948dec64e0e43231af556a1ce4881e1a8264134caf5a77f8129ba75ab1', 'hex')})
-  const data = ['EZMACRO/windows/v1', 'publish', tag, sha256, size].join('\n')
-  assert.ok(crypto.verify(null, Buffer.from(data), key, Buffer.from(signature, 'base64')), 'Invalid release signature')
-}
 
 function publish() {
   const tag = process.env.GITHUB_REF_NAME
