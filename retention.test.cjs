@@ -50,3 +50,16 @@ test('read every page before mutation',async()=>{
   assert.equal(all.length,101)
   assert.equal(all[100],2)
 })
+
+test('a complete catalog cannot substitute for rollback files on this mirror', async()=>{
+  for (const items of [[live,old], [live,old,row('v1.9.8')], [live,old,row('v1.9.8'),{...row('v1.9.6'),size:1}]]) {
+    const mirror=fixture(items)
+    assert.equal(await clean(mirror,true,async()=>state),0)
+    assert.deepEqual(mirror.removed,[])
+  }
+  const mirror=fixture()
+  const inspect=mirror.inspect
+  mirror.inspect=id=>id==='v1.9.6'?null:inspect(id)
+  await assert.rejects(clean(mirror,true,async()=>state),/Required file/)
+  assert.deepEqual(mirror.removed,[])
+})

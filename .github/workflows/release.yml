@@ -16,6 +16,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: node publish.cjs
+      # Resume an interrupted draft on the same immutable tag. The script
+      # revalidates the signed metadata and asset digest on every attempt.
+      - name: Publish or resume the verified draft
+        run: |
+          node publish.cjs || {
+            sleep 15
+            node publish.cjs
+          }
         env:
           GH_TOKEN: ${{ github.token }}
