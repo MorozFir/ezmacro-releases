@@ -54,11 +54,15 @@ async function snapshot() {
   return {live,catalog}
 }
 
-function candidates({live,catalog}) {
-  const older = [...catalog.values()].filter(r=>compare(r.version,live.version)<0)
-  const kept = older.filter(r=>!r.archived).sort((a,b)=>compare(b.version,a.version))
+function rollback({live,catalog}) {
+  return [...catalog.values()].filter(r=>!r.archived && compare(r.version,live.version)<0)
+    .sort((a,b)=>compare(b.version,a.version)).slice(0,2)
+}
+
+function candidates(state) {
+  const kept = rollback(state)
   if (kept.length<2) return []
-  return older.filter(r=>r.archived===true && compare(r.version,kept[1].version)<0)
+  return [...state.catalog.values()].filter(r=>r.archived===true && compare(r.version,kept[1].version)<0)
 }
 
 function matches(item, record) {
@@ -70,6 +74,12 @@ async function clean(mirror, apply=false, read=snapshot) {
   const items = await mirror.list()
   const checkLive = () => assert.ok(items.some(x=>matches(x,state.live)), 'Active file missing or changed on mirror')
   checkLive()
+  // A complete origin catalog does not prove that the local mirror can roll back.
+  const locate = record => items.find(x=>matches(x,record))
+  if (!rollback(state).every(locate)) {
+    console.warn('Cleanup skipped: incomplete rollback files on mirror')
+    return 0
+  }
   let count=0
   for (const record of candidates(state)) {
     for (const item of items.filter(x=>matches(x,record))) {
@@ -78,8 +88,10 @@ async function clean(mirror, apply=false, read=snapshot) {
         assert.ok(matches(updated.live,state.live), 'Selection changed')
         assert.ok(candidates(updated).some(x=>matches(x,record)), 'Release no longer retired')
         assert.ok(matches(await mirror.inspect(item.id),record), 'Retired file changed')
-        const live = items.find(x=>matches(x,state.live))
-        assert.ok(matches(await mirror.inspect(live.id),state.live), 'Active file changed')
+        for (const required of [updated.live,...rollback(updated)]) {
+          const copy = locate(required)
+          assert.ok(copy && matches(await mirror.inspect(copy.id),required), 'Required file missing or changed')
+        }
         await mirror.remove(item.id)
       }
       console.log(apply?'Removed':'Would remove',item.version,item.id,item.size)
